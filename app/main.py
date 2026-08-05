@@ -1,48 +1,62 @@
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse
 import httpx
 import os
 from dotenv import load_dotenv
 
+from app.cache import init_redis_index, check_cache, save_to_cache
+
 load_dotenv()
 
 app = FastAPI(title="EchoNode API Gateway")
-
-# We use httpx.AsyncClient to handle concurrent requests without blocking
 client = httpx.AsyncClient()
-
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 
-@app.post("/v1/chat/completions")
-async def proxy_chat_completion(request: Request):
-    try:
-        # 1. Parse the incoming request from your local apps
-        body = await request.json()
-        
-        # TODO: Implement Redis Semantic Cache Check Here!
-        # If match found -> return cached string instantly.
-
-        # 2. Prepare headers with YOUR master API key
-        headers = {
-            "Authorization": f"Bearer {os.getenv('OPENAI_API_KEY')}",
-            "Content-Type": "application/json"
-        }
-
-        # 3. Forward the request to the real LLM provider asynchronously
-        # We use stream=True to handle streaming text responses
-        req = client.build_request("POST", OPENAI_URL, json=body, headers=headers)
-        response = await client.send(req, stream=True)
-
-        # 4. Stream the chunks back to the original caller
-        return StreamingResponse(
-            response.aiter_bytes(), 
-            status_code=response.status_code,
-            media_type=response.headers.get("content-type")
-        )
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+@app.on_event("startup")
+async def startup_event():
+    await init_redis_index()
 
 @app.on_event("shutdown")
 async def shutdown_event():
     await client.aclose()
+
+@app.post("/v1/chat/completions")
+async def proxy_chat_completion(request: Request):
+    try:
+        body = await request.json()
+        
+        # 1. Extract the actual user text from the OpenAI-formatted payload
+        messages = body.get("messages", [])
+        if not messages:
+            raise HTTPException(status_code=400, detail="No messages provided.")
+        user_prompt = messages[-1].get("content", "")
+        
+        # 2. Check the Semantic Cache
+        cached_response = await check_cache(user_prompt)
+        
+        if cached_response:
+            # Return a mock OpenAI JSON response so the calling app doesn't break
+            return JSONResponse({
+                "choices": [{"message": {"role": "assistant", "content": cached_response}}],
+                "usage": {"total_tokens": 0, "echo_node_cache_hit": True}
+            })
+
+        # 3. Cache Miss - Forward to actual LLM
+        headers = {
+            "Authorization": f"Bearer {os.getenv('OPENAI_API_KEY')}",
+            "Content-Type": "application/json"
+        }
+        
+        body["stream"] = False # Disabled temporarily to easily extract the full string
+        
+        response = await client.post(OPENAI_URL, json=body, headers=headers, timeout=60.0)
+        response_data = response.json()
+        
+        # 4. Save the new answer to Redis
+        llm_answer = response_data["choices"][0]["message"]["content"]
+        await save_to_cache(user_prompt, llm_answer)
+        
+        return response_data
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
