@@ -1,12 +1,28 @@
 version: '3.8'
 
 services:
+  api:
+    build: .
+    container_name: echonode-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # Override the Redis URL to point to the internal Docker network hostname
+      - REDIS_URL=redis://redis-stack:6379 
+    depends_on:
+      - redis-stack
+    restart: always
+
   redis-stack:
     image: redis/redis-stack-server:latest
+    container_name: echonode-redis
     ports:
       - "6379:6379"
     volumes:
       - redis_data:/data
+    restart: always
 
 volumes:
   redis_data:
