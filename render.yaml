@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: echonode-gateway
+    env: docker
+    plan: free
+    envVars:
+      - key: REDIS_URL
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
