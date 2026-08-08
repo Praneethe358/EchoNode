@@ -1,0 +1,44 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build:
+    name: Build & Health Check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v2
+
+      - name: Build and Export Image
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          load: true
+          tags: echonode:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Spin up Docker Compose
+        run: |
+          docker compose up -d
+          echo "Waiting for services to initialize..."
+          sleep 10
+
+      - name: Health Check (Stats Endpoint)
+        run: |
+          curl --fail http://localhost:8000/stats || exit 1
+
+      - name: Tear Down
+        if: always()
+        run: docker compose down
