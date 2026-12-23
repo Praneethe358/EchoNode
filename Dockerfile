@@ -22,7 +22,8 @@ USER echonode
 # Copy compiled wheels from builder and install
 COPY --from=builder /app/wheels /wheels
 COPY --from=builder /app/requirements.txt .
-RUN pip install --no-cache /wheels/*
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch && \
+    pip install --no-cache-dir /wheels/*
 
 # Copy application code
 COPY ./app /app/app
