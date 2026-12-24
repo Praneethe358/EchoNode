@@ -31,13 +31,13 @@ jobs:
 
       - name: Spin up Docker Compose
         run: |
-          docker compose up -d
+          touch .env
+          docker compose up -d --no-build
           echo "Waiting for services to initialize..."
-          sleep 10
 
       - name: Health Check (Stats Endpoint)
         run: |
-          curl --fail http://localhost:8000/stats || exit 1
+          curl --fail --retry 24 --retry-all-errors --retry-delay 5 http://localhost:8000/stats || exit 1
 
       - name: Tear Down
         if: always()

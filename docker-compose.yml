@@ -1,8 +1,8 @@
-version: '3.8'
 
 services:
   api:
     build: .
+    image: echonode:latest
     container_name: echonode-api
     ports:
       - "8000:8000"

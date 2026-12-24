@@ -1,6 +1,6 @@
 fastapi
 uvicorn
 httpx
-redis
+redis>=8.1,<9
 python-dotenv
 sentence-transformers
