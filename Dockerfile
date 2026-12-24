@@ -23,7 +23,8 @@ USER echonode
 COPY --from=builder /app/wheels /wheels
 COPY --from=builder /app/requirements.txt .
 RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch && \
-    pip install --no-cache-dir /wheels/*
+    pip install --no-cache-dir /wheels/* && \
+    python -m uvicorn --version
 
 # Copy application code
 COPY ./app /app/app
@@ -32,4 +33,4 @@ COPY ./app /app/app
 EXPOSE 8000
 
 # Use exec form to allow graceful shutdown
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
